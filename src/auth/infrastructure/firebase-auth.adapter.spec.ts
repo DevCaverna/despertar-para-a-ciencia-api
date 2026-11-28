@@ -55,6 +55,32 @@ describe('FirebaseAuthAdapter', () => {
 		);
 	});
 
+	it('maps expired tokens to an authentication failure', async () => {
+		const adapter = new FirebaseAuthAdapter(config as never);
+		rootAuth.verifyIdToken.mockRejectedValue(
+			new MockFirebaseAuthError('auth/id-token-expired'),
+		);
+
+		await expect(adapter.validateToken('expired-token')).rejects.toThrow(
+			'Invalid bearer token',
+		);
+		expect(rootAuth.verifyIdToken).toHaveBeenCalledWith(
+			'expired-token',
+			true,
+		);
+	});
+
+	it('maps invalid tokens to an authentication failure', async () => {
+		const adapter = new FirebaseAuthAdapter(config as never);
+		rootAuth.verifyIdToken.mockRejectedValue(
+			new MockFirebaseAuthError('auth/invalid-id-token'),
+		);
+
+		await expect(adapter.validateToken('invalid-token')).rejects.toThrow(
+			'Invalid bearer token',
+		);
+	});
+
 	it('maps Firebase infrastructure failures to service unavailable', async () => {
 		const adapter = new FirebaseAuthAdapter(config as never);
 		rootAuth.verifyIdToken.mockRejectedValue(
