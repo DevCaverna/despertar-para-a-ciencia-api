@@ -10,7 +10,7 @@ export class PostModel implements Post {
 	@ApiProperty({ format: 'uuid' })
 	authorId!: string;
 
-	@ApiProperty({ nullable: true, format: 'uuid', type: String })
+	@ApiProperty({ format: 'uuid', nullable: true, type: String })
 	externalWorkId!: string | null;
 
 	@ApiProperty()

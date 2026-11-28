@@ -34,7 +34,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'31babe98acb7f9373ac5aeff5db77817e2f822f1c00aa95e5ac7cca433e8fb34'>;
+  StorageHashBase<'97d6eed3ba5703d08982da36106615eb96ca5205b06f78b3da271071ddccc7ed'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
@@ -462,9 +462,9 @@ export namespace Models {
     url: CodecTypes['pg/text@1']['output'] | null;
     createdAt: CodecTypes['pg/timestamptz-string@1']['output'];
     updatedAt: CodecTypes['pg/timestamptz-string@1']['output'];
-    post: public_Post | null;
+    posts: public_Post[];
     source: public_AcademicSource;
-    readonly [RelationKeys]?: 'post' | 'source';
+    readonly [RelationKeys]?: 'posts' | 'source';
   };
 }
 
@@ -678,12 +678,18 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
-              uniques: readonly [{ readonly columns: readonly ['externalWorkId'] }];
+              uniques: readonly [];
               indexes: readonly [
                 {
                   readonly name: 'post_authorId_idx_e47547ed';
                   readonly prefix: 'post_authorId_idx';
                   readonly columns: readonly ['authorId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'post_externalWorkId_idx_35efcfa1';
+                  readonly prefix: 'post_externalWorkId_idx';
+                  readonly columns: readonly ['externalWorkId'];
                   readonly unique: false;
                 },
               ];
@@ -900,10 +906,9 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
-              readonly post: {
+              readonly posts: {
                 readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Post' };
-                readonly cardinality: '1:1';
-                readonly nullable: true;
+                readonly cardinality: '1:N';
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['externalWorkId'];

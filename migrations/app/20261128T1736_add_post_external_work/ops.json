@@ -34,44 +34,37 @@
 		]
 	},
 	{
-		"id": "unique.post.post_externalWorkId_key",
-		"label": "Add unique constraint on \"post\" (externalWorkId)",
+		"id": "index.post.post_externalWorkId_idx_35efcfa1",
+		"label": "Create index \"post_externalWorkId_idx_35efcfa1\" on \"post\"",
 		"operationClass": "additive",
 		"target": {
 			"id": "postgres",
 			"details": {
 				"schema": "public",
-				"objectType": "unique",
-				"name": "post_externalWorkId_key",
+				"objectType": "index",
+				"name": "post_externalWorkId_idx_35efcfa1",
 				"table": "post"
 			}
 		},
 		"precheck": [
 			{
-				"description": "ensure constraint \"post_externalWorkId_key\" does not exist",
-				"sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
-				"params": [
-					"post_externalWorkId_key",
-					"public",
-					"\"public\".\"post\""
-				]
+				"description": "ensure index \"post_externalWorkId_idx_35efcfa1\" does not exist",
+				"sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+				"params": ["\"public\".\"post_externalWorkId_idx_35efcfa1\""]
 			}
 		],
 		"execute": [
 			{
-				"description": "add unique constraint \"post_externalWorkId_key\"",
-				"sql": "ALTER TABLE \"public\".\"post\" ADD CONSTRAINT \"post_externalWorkId_key\" UNIQUE (\"externalWorkId\")"
+				"description": "create index \"post_externalWorkId_idx_35efcfa1\"",
+				"sql": "CREATE INDEX \"post_externalWorkId_idx_35efcfa1\" ON \"public\".\"post\" (\"externalWorkId\")",
+				"params": []
 			}
 		],
 		"postcheck": [
 			{
-				"description": "verify constraint \"post_externalWorkId_key\" exists",
-				"sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
-				"params": [
-					"post_externalWorkId_key",
-					"public",
-					"\"public\".\"post\""
-				]
+				"description": "verify index \"post_externalWorkId_idx_35efcfa1\" exists",
+				"sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+				"params": ["\"public\".\"post_externalWorkId_idx_35efcfa1\""]
 			}
 		]
 	},

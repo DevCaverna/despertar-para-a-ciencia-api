@@ -1,6 +1,6 @@
 # Visão geral da arquitetura
 
-O template separa entrada HTTP, aplicação, integrações externas e persistência. Os módulos de domínio não dependem de implementações de Firebase, Brevo, R2 ou Google Gemini; essas integrações ficam atrás de portas e adaptadores.
+A API do Despertar para a Ciência separa entrada HTTP, aplicação, integrações externas e persistência. Os módulos de domínio não dependem diretamente de implementações de Firebase, Brevo, R2, Crossref ou provedores de IA; essas integrações ficam atrás de portas e adaptadores.
 
 ## Modelo
 
@@ -14,11 +14,17 @@ flowchart LR
     Prisma --> PostgreSQL[PostgreSQL]
 ```
 
-A autenticação valida o token Firebase e autoriza as roles. Endpoints públicos não exigem token, mas continuam sujeitos às regras específicas de cada rota.
+A autenticação valida o token Firebase e autoriza as roles conforme [Autenticação e usuários](autenticacao-e-usuarios.md). Endpoints públicos não exigem token, mas continuam sujeitos às regras específicas de cada rota.
+
+## Fluxo editorial e limites do MVP
+
+O ciclo de vida de `Post` (`DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `REJECTED`), as permissões por papel e as decisões e ressalvas de escopo do MVP estão consolidados em [Fluxo editorial e limites do MVP](fluxo-editorial.md).
 
 ## Integração acadêmica
 
-`POST /academic-works/sync` permite a um administrador com perfil local ativo importar trabalhos de um periódico identificado por ISSN. A aplicação consulta a fonte pela porta acadêmica, persiste `AcademicSource` e `ExternalWork` e usa a unicidade do DOI para ignorar registros já importados. A resposta informa quantos candidatos normalizados foram encontrados, importados e ignorados. Cada chamada percorre no máximo dez páginas de cem itens; quando houver mais resultados, `nextCursor` deve ser enviado como `cursor` em uma nova chamada com os mesmos filtros. A seleção editorial e a tela de consulta pertencem a uma etapa posterior.
+`POST /academic-works/sync` permite a um administrador com perfil local ativo importar trabalhos de um periódico identificado por ISSN. A aplicação consulta a fonte pela porta acadêmica, persiste `AcademicSource` e `ExternalWork` e usa a unicidade do DOI para ignorar registros já importados. A resposta informa quantos candidatos normalizados foram encontrados, importados e ignorados. Cada chamada percorre no máximo dez páginas de cem itens; quando houver mais resultados, `nextCursor` deve ser enviado como `cursor` em uma nova chamada com os mesmos filtros. Rascunhos derivados podem informar `externalWorkId` para preservar a proveniência. O detalhe público de um post inclui `academicSource` com título, periódico, DOI e URL da obra vinculada; posts sem vínculo retornam `academicSource: null`.
+
+`GET /academic-works` e `GET /academic-works/:id` permitem a colaboradores e administradores com perfil local ativo consultar apenas os trabalhos persistidos. A lista é paginada, ordenada por importação mais recente e ID, e retorna `items`, `page`, `perPage` e `hasNextPage`. Cada trabalho inclui DOI, título, autores, resumo e data de publicação quando presentes, periódico, URL e identificação da fonte acadêmica. A data pode conter somente ano ou ano e mês. A ausência de resumo não qualifica o trabalho para geração assistida, conforme a [ADR 0001](../decisoes/0001-crossref-como-fonte-academica-do-mvp.md).
 
 A escolha da Crossref para o MVP, a evidência da POC e suas limitações estão na [ADR 0001](../decisoes/0001-crossref-como-fonte-academica-do-mvp.md).
 
@@ -26,7 +32,7 @@ A escolha da Crossref para o MVP, a evidência da POC e suas limitações estão
 
 A integração de IA fica atrás da porta `AiDraftGeneratorPort` no `AiModule`, com suporte aos drivers `noop` (padrão) e `gemini`. O prompt delimita os metadados e o resumo do trabalho para restringir a geração às informações da fonte, exige resposta estruturada em JSON (`title` e `content`) e mapeia falhas em erros tipados (`configuration`, `invalid-input`, `invalid-response`, `timeout`, `unavailable`) sem persistir conteúdo inconsistente.
 
-`POST /posts/from-academic-work` permite a colaboradores e administradores com perfil local ativo gerar um `Post` em `DRAFT` a partir de um `ExternalWork` que possua resumo. O post é persistido com vínculo único (`externalWorkId`) para impedir que o mesmo trabalho origine múltiplos posts por acidente e pode ser editado normalmente pelo fluxo de rascunhos.
+`POST /posts/from-academic-work` permite a colaboradores e administradores com perfil local ativo gerar um `Post` em `DRAFT` a partir de um `ExternalWork` que possua resumo. O post é persistido com vínculo ao trabalho acadêmico (`externalWorkId`) e pode ser editado normalmente pelo fluxo de rascunhos.
 
 ## Operação
 

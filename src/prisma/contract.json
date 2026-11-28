@@ -207,9 +207,8 @@
               }
             },
             "relations": {
-              "post": {
-                "cardinality": "1:1",
-                "nullable": true,
+              "posts": {
+                "cardinality": "1:N",
                 "on": {
                   "localFields": [
                     "id"
@@ -811,6 +810,14 @@
                   "name": "post_authorId_idx_e47547ed",
                   "prefix": "post_authorId_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "externalWorkId"
+                  ],
+                  "name": "post_externalWorkId_idx_35efcfa1",
+                  "prefix": "post_externalWorkId_idx",
+                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -818,13 +825,7 @@
                   "id"
                 ]
               },
-              "uniques": [
-                {
-                  "columns": [
-                    "externalWorkId"
-                  ]
-                }
-              ]
+              "uniques": []
             },
             "user": {
               "columns": {
@@ -907,7 +908,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "31babe98acb7f9373ac5aeff5db77817e2f822f1c00aa95e5ac7cca433e8fb34"
+    "storageHash": "97d6eed3ba5703d08982da36106615eb96ca5205b06f78b3da271071ddccc7ed"
   },
   "capabilities": {
     "postgres": {

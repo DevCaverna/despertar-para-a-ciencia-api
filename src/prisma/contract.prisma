@@ -21,7 +21,7 @@ model Post {
   id              Uuid                @id @default(dbgenerated("uuidv7()"))
   authorId        Uuid
   author          User                @relation(fields: [authorId], references: [id], onDelete: Restrict)
-  externalWorkId  Uuid?               @unique
+  externalWorkId  Uuid?
   externalWork    ExternalWork?       @relation(fields: [externalWorkId], references: [id], onDelete: Restrict)
   title           String
   content         String
@@ -47,7 +47,7 @@ model ExternalWork {
   id              Uuid                @id @default(dbgenerated("uuidv7()"))
   sourceId        Uuid
   source          AcademicSource      @relation(fields: [sourceId], references: [id], onDelete: Restrict)
-  post            Post?
+  posts           Post[]
   doi             String              @unique
   title           String
   authors         String[]

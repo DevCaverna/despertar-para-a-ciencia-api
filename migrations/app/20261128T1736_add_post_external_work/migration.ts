@@ -1,8 +1,8 @@
 #!/usr/bin/env -S node
 import { Migration, MigrationCLI, col } from '@prisma/orm-postgres/migration';
 
-import type { Contract as End } from '../../snapshots/31babe98acb7f9373ac5aeff5db77817e2f822f1c00aa95e5ac7cca433e8fb34/contract.d.ts';
-import endContract from '../../snapshots/31babe98acb7f9373ac5aeff5db77817e2f822f1c00aa95e5ac7cca433e8fb34/contract.json' with { type: 'json' };
+import type { Contract as End } from '../../snapshots/97d6eed3ba5703d08982da36106615eb96ca5205b06f78b3da271071ddccc7ed/contract.d.ts';
+import endContract from '../../snapshots/97d6eed3ba5703d08982da36106615eb96ca5205b06f78b3da271071ddccc7ed/contract.json' with { type: 'json' };
 import type { Contract as Start } from '../../snapshots/cef6efd65939578a4e129348e6d26b518ae8295c8dda69165cf2936cf685e7c7/contract.d.ts';
 import startContract from '../../snapshots/cef6efd65939578a4e129348e6d26b518ae8295c8dda69165cf2936cf685e7c7/contract.json' with { type: 'json' };
 
@@ -19,10 +19,10 @@ export default class M extends Migration<Start, End> {
 					codecRef: { codecId: 'pg/uuid@1' },
 				}),
 			}),
-			this.addUnique({
+			this.createIndex({
 				schema: 'public',
 				table: 'post',
-				constraint: 'post_externalWorkId_key',
+				index: 'post_externalWorkId_idx_35efcfa1',
 				columns: ['externalWorkId'],
 			}),
 			this.addForeignKey({

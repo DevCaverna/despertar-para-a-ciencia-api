@@ -16,41 +16,26 @@ import { UserRole } from '../auth/domain/user-role.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UserService } from '../user/user.service.js';
-import { PostStatus } from './domain/post-status.js';
+import {
+	assertPostStatusTransition,
+	PostStatus,
+} from './domain/post-status.js';
 import type { Post } from './domain/post.js';
 import type { CreateDraftDto } from './dto/create-draft.dto.js';
 import type { ListPublishedPostsQueryDto } from './dto/list-published-posts-query.dto.js';
+import type { ReviewDecisionDto } from './dto/review-decision.dto.js';
 import type { UpdateDraftDto } from './dto/update-draft.dto.js';
+import type {
+	ReviewQueueDetailModel,
+	ReviewQueueItemModel,
+	ReviewQueuePageModel,
+	SubmittedDraftModel,
+} from './models/post-review.model.js';
 import type { PublishedPostDetailModel } from './models/published-post-detail.model.js';
 import type {
 	PublishedPostModel,
 	PublishedPostPageModel,
 } from './models/published-post-page.model.js';
-
-function isExternalWorkUniqueViolation(error: unknown): boolean {
-	let current: unknown = error;
-	const visited = new Set<unknown>();
-	while (
-		typeof current === 'object' &&
-		current !== null &&
-		!visited.has(current)
-	) {
-		visited.add(current);
-		const candidate = current as {
-			code?: unknown;
-			constraint?: unknown;
-			cause?: unknown;
-		};
-		if (
-			candidate.code === '23505' &&
-			candidate.constraint === 'post_externalWorkId_key'
-		) {
-			return true;
-		}
-		current = candidate.cause;
-	}
-	return false;
-}
 
 @Injectable()
 export class PostService {
@@ -112,6 +97,11 @@ export class PostService {
 			.where((fields) => fields.publishedAt.isNotNull())
 			.select('id', 'title', 'content', 'publishedAt')
 			.include('author', (author) => author.select('id', 'name'))
+			.include('externalWork', (work) =>
+				work
+					.select('title', 'doi', 'journal', 'url')
+					.include('source', (source) => source.select('name')),
+			)
 			.first();
 
 		if (!post || post.publishedAt === null) {
@@ -128,17 +118,34 @@ export class PostService {
 			author: post.author
 				? { id: post.author.id, name: post.author.name }
 				: null,
+			academicSource: post.externalWork
+				? {
+						title: post.externalWork.title,
+						journal:
+							post.externalWork.journal ??
+							post.externalWork.source?.name ??
+							null,
+						doi: post.externalWork.doi,
+						url: post.externalWork.url,
+					}
+				: null,
 		};
 	}
 
 	async createDraft(actor: AuthUser, body: CreateDraftDto): Promise<Post> {
 		this.requireEditorRole(actor);
 		const author = await this.users.getProfile(actor);
+		if (body.externalWorkId) {
+			await this.requireExternalWork(body.externalWorkId);
+		}
 		return this.prisma.database.orm.public.Post.create({
 			authorId: author.id,
 			title: body.title,
 			content: body.content,
 			status: PostStatus.DRAFT,
+			...(body.externalWorkId
+				? { externalWorkId: body.externalWorkId }
+				: {}),
 		});
 	}
 
@@ -173,6 +180,14 @@ export class PostService {
 	}
 
 	async getDraft(actor: AuthUser, id: string): Promise<Post> {
+		const post = await this.getOwnedPost(actor, id);
+		if (post.status !== PostStatus.DRAFT) {
+			throw new ConflictException(this.i18n.t('errors.POST_NOT_DRAFT'));
+		}
+		return post;
+	}
+
+	private async getOwnedPost(actor: AuthUser, id: string): Promise<Post> {
 		this.requireEditorRole(actor);
 		const author = await this.users.getProfile(actor);
 		const post = await this.prisma.database.orm.public.Post.first({ id });
@@ -184,9 +199,6 @@ export class PostService {
 		if (post.authorId !== author.id) {
 			throw new ForbiddenException(this.i18n.t('errors.FORBIDDEN'));
 		}
-		if (post.status !== 'DRAFT') {
-			throw new ConflictException(this.i18n.t('errors.POST_NOT_DRAFT'));
-		}
 		return post;
 	}
 
@@ -196,7 +208,11 @@ export class PostService {
 		body: UpdateDraftDto,
 	): Promise<Post> {
 		this.requireEditorRole(actor);
-		if (body.title === undefined && body.content === undefined) {
+		if (
+			body.title === undefined &&
+			body.content === undefined &&
+			body.externalWorkId === undefined
+		) {
 			throw new BadRequestException(
 				this.i18n.t('errors.POST_UPDATE_EMPTY'),
 			);
@@ -215,14 +231,20 @@ export class PostService {
 		if (post.status !== 'DRAFT') {
 			throw new ConflictException(this.i18n.t('errors.POST_NOT_DRAFT'));
 		}
+		if (body.externalWorkId) {
+			await this.requireExternalWork(body.externalWorkId);
+		}
 
-		const updated = await this.prisma.database.orm.public.Post.where({
+		const [updated] = await this.prisma.database.orm.public.Post.where({
 			id,
 			authorId: author.id,
 			status: PostStatus.DRAFT,
-		}).update({
+		}).updateAll({
 			...(body.title !== undefined ? { title: body.title } : {}),
 			...(body.content !== undefined ? { content: body.content } : {}),
+			...(body.externalWorkId !== undefined
+				? { externalWorkId: body.externalWorkId }
+				: {}),
 			updatedAt: new Date().toISOString(),
 		});
 		if (!updated) {
@@ -254,15 +276,6 @@ export class PostService {
 			);
 		}
 
-		const existing = await this.prisma.database.orm.public.Post.first({
-			externalWorkId: work.id,
-		});
-		if (existing) {
-			throw new ConflictException(
-				this.i18n.t('errors.POST_ALREADY_EXISTS_FOR_WORK'),
-			);
-		}
-
 		let generated: { title: string; content: string };
 		try {
 			generated = await this.aiDrafts.generateDraft({
@@ -288,22 +301,169 @@ export class PostService {
 			throw error;
 		}
 
-		try {
-			return await this.prisma.database.orm.public.Post.create({
-				authorId: author.id,
-				externalWorkId: work.id,
-				title: generated.title,
-				content: generated.content,
-				status: PostStatus.DRAFT,
-			});
-		} catch (error) {
-			if (isExternalWorkUniqueViolation(error)) {
-				throw new ConflictException(
-					this.i18n.t('errors.POST_ALREADY_EXISTS_FOR_WORK'),
-				);
-			}
-			throw error;
+		return this.prisma.database.orm.public.Post.create({
+			authorId: author.id,
+			externalWorkId: work.id,
+			title: generated.title,
+			content: generated.content,
+			status: PostStatus.DRAFT,
+		});
+	}
+
+	async submitDraft(
+		actor: AuthUser,
+		id: string,
+	): Promise<SubmittedDraftModel> {
+		const draft = await this.getOwnedPost(actor, id);
+		if (draft.status !== PostStatus.DRAFT) {
+			throw new ConflictException(
+				this.i18n.t('errors.POST_SUBMISSION_CONFLICT'),
+			);
 		}
+		if (!draft.title.trim() || !draft.content.trim()) {
+			throw new BadRequestException(
+				this.i18n.t('errors.POST_SUBMISSION_CONTENT_REQUIRED'),
+			);
+		}
+		const status = PostStatus.PENDING_REVIEW;
+		assertPostStatusTransition(draft.status, status);
+		const [updated] = await this.prisma.database.orm.public.Post.where({
+			id,
+			authorId: draft.authorId,
+			status: PostStatus.DRAFT,
+			title: draft.title,
+			content: draft.content,
+		}).updateAll({ status, updatedAt: new Date().toISOString() });
+		if (!updated) {
+			throw new ConflictException(
+				this.i18n.t('errors.POST_SUBMISSION_CONFLICT'),
+			);
+		}
+		return { id: updated.id, status, updatedAt: updated.updatedAt };
+	}
+
+	async listReviewQueue(
+		actor: AuthUser,
+		page: number,
+		perPage: number,
+	): Promise<ReviewQueuePageModel> {
+		await this.requireReviewer(actor);
+		const offset = (page - 1) * perPage;
+		if (!Number.isSafeInteger(offset)) {
+			throw new BadRequestException(
+				this.i18n.t('errors.POST_REVIEW_PAGE_OUT_OF_RANGE'),
+			);
+		}
+		const status = PostStatus.PENDING_REVIEW;
+		const items: ReviewQueueItemModel[] = [];
+		for await (const post of this.prisma.database.orm.public.Post.where({
+			status,
+		})
+			.orderBy([
+				(fields) => fields.updatedAt.asc(),
+				(fields) => fields.id.asc(),
+			])
+			.offset(offset)
+			.limit(perPage + 1)
+			.select('id', 'title', 'updatedAt')
+			.include('author', (author) => author.select('id', 'name'))
+			.all()) {
+			items.push({ ...post, status });
+		}
+		return {
+			items: items.slice(0, perPage),
+			page,
+			perPage,
+			hasNextPage: items.length > perPage,
+		};
+	}
+
+	async getReviewQueuePost(
+		actor: AuthUser,
+		id: string,
+	): Promise<ReviewQueueDetailModel> {
+		await this.requireReviewer(actor);
+		const status = PostStatus.PENDING_REVIEW;
+		const { Post, ExternalWork } = this.prisma.database.orm.public;
+		const post = await Post.where({ id, status })
+			.include('author', (author) => author.select('id', 'name'))
+			.first();
+		if (!post) {
+			throw new NotFoundException(
+				this.i18n.t('errors.NOT_FOUND', { args: { entity: 'Post' } }),
+			);
+		}
+
+		// The academic draft contract adds the link. Earlier contracts omit the field.
+		const externalWorkId =
+			'externalWorkId' in post && typeof post.externalWorkId === 'string'
+				? post.externalWorkId
+				: null;
+		const externalWork = externalWorkId
+			? await ExternalWork.where({ id: externalWorkId })
+					.select(
+						'id',
+						'title',
+						'authors',
+						'journal',
+						'publicationDate',
+						'abstract',
+						'doi',
+						'url',
+					)
+					.first()
+			: null;
+
+		return {
+			id: post.id,
+			title: post.title,
+			content: post.content,
+			createdAt: post.createdAt,
+			updatedAt: post.updatedAt,
+			author: post.author,
+			status,
+			externalWork,
+		};
+	}
+
+	async decideReview(
+		actor: AuthUser,
+		id: string,
+		status: ReviewDecisionDto['status'],
+	): Promise<Post> {
+		await this.requireReviewer(actor);
+		assertPostStatusTransition(PostStatus.PENDING_REVIEW, status);
+
+		const posts = this.prisma.database.orm.public.Post;
+		const updatedAt = new Date().toISOString();
+		// updateAll keeps the status predicate in the UPDATE statement.
+		const [updated] = await posts
+			.where({
+				id,
+				status: PostStatus.PENDING_REVIEW,
+			})
+			.updateAll({
+				status,
+				publishedAt: status === PostStatus.PUBLISHED ? updatedAt : null,
+				updatedAt,
+			});
+		if (updated) return updated;
+
+		if (!(await posts.first({ id }))) {
+			throw new NotFoundException(
+				this.i18n.t('errors.NOT_FOUND', { args: { entity: 'Post' } }),
+			);
+		}
+		throw new ConflictException(
+			this.i18n.t('errors.POST_REVIEW_DECISION_CONFLICT'),
+		);
+	}
+
+	private async requireReviewer(actor: AuthUser): Promise<void> {
+		if (!actor.roles.includes(UserRole.ADMIN)) {
+			throw new ForbiddenException(this.i18n.t('errors.FORBIDDEN'));
+		}
+		await this.users.getProfile(actor);
 	}
 
 	private requireEditorRole(actor: AuthUser): void {
@@ -312,6 +472,20 @@ export class PostService {
 			!actor.roles.includes(UserRole.ADMIN)
 		) {
 			throw new ForbiddenException(this.i18n.t('errors.FORBIDDEN'));
+		}
+	}
+
+	private async requireExternalWork(id: string): Promise<void> {
+		const externalWork =
+			await this.prisma.database.orm.public.ExternalWork.first({
+				id,
+			});
+		if (!externalWork) {
+			throw new NotFoundException(
+				this.i18n.t('errors.NOT_FOUND', {
+					args: { entity: 'ExternalWork' },
+				}),
+			);
 		}
 	}
 }

@@ -119,11 +119,16 @@ describe('AI draft generation from ExternalWork (e2e)', () => {
 		}
 	});
 
-	it('generates a linked DRAFT post, prevents duplicates, and allows normal draft editing', async () => {
-		generateDraft.mockResolvedValueOnce({
-			title: 'Divulgação científica gerada',
-			content: 'Texto inicial do rascunho gerado.',
-		});
+	it('generates linked DRAFT posts, allows multiple drafts per work, and supports normal draft editing', async () => {
+		generateDraft
+			.mockResolvedValueOnce({
+				title: 'Divulgação científica gerada',
+				content: 'Texto inicial do rascunho gerado.',
+			})
+			.mockResolvedValueOnce({
+				title: 'Segunda abordagem de divulgação',
+				content: 'Outro rascunho derivado do mesmo trabalho.',
+			});
 
 		const server = app!.getHttpServer();
 		const created = await request(server)
@@ -163,19 +168,19 @@ describe('AI draft generation from ExternalWork (e2e)', () => {
 				expect(body.title).toBe('Título revisado pelo colaborador');
 			});
 
-		const callsBeforeDuplicate = generateDraft.mock.calls.length;
-		await request(server)
+		const secondCreated = await request(server)
 			.post('/posts/from-academic-work')
 			.set('Authorization', 'Bearer collaborator')
 			.send({ externalWorkId: workWithAbstractId })
-			.expect(409);
-		expect(generateDraft).toHaveBeenCalledTimes(callsBeforeDuplicate);
+			.expect(201);
+		expect(secondCreated.body.id).not.toBe(postId);
+		expect(secondCreated.body.externalWorkId).toBe(workWithAbstractId);
 
 		const { rows } = await pool.query<{ count: string }>(
 			'SELECT count(*)::text AS count FROM public.post WHERE "externalWorkId" = $1',
 			[workWithAbstractId],
 		);
-		expect(rows[0].count).toBe('1');
+		expect(rows[0].count).toBe('2');
 	});
 
 	it('rejects works without abstract and leaves no partial post on AI failure', async () => {
@@ -203,7 +208,7 @@ describe('AI draft generation from ExternalWork (e2e)', () => {
 		expect(rows[0].count).toBe('0');
 	});
 
-	it('handles concurrent generation requests for the same ExternalWork without duplicating posts', async () => {
+	it('handles concurrent generation requests for the same ExternalWork without failing', async () => {
 		const server = app!.getHttpServer();
 		let arrived = 0;
 		let releaseBarrier!: () => void;
@@ -232,15 +237,16 @@ describe('AI draft generation from ExternalWork (e2e)', () => {
 				.send({ externalWorkId: workForConcurrencyId }),
 		]);
 
-		expect(
-			[firstResponse.status, secondResponse.status].sort((a, b) => a - b),
-		).toEqual([201, 409]);
+		expect([firstResponse.status, secondResponse.status]).toEqual([
+			201, 201,
+		]);
+		expect(firstResponse.body.id).not.toBe(secondResponse.body.id);
 
 		const { rows } = await pool.query<{ count: string }>(
 			'SELECT count(*)::text AS count FROM public.post WHERE "externalWorkId" = $1',
 			[workForConcurrencyId],
 		);
-		expect(rows[0].count).toBe('1');
+		expect(rows[0].count).toBe('2');
 	});
 
 	it('documents POST /posts/from-academic-work in OpenAPI', () => {
