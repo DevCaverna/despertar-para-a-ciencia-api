@@ -4,9 +4,13 @@ import {
 	ForbiddenException,
 	Injectable,
 	NotFoundException,
+	ServiceUnavailableException,
+	UnprocessableEntityException,
 } from '@nestjs/common';
 import { I18nService } from 'nestjs-i18n';
 
+import { AiDraftService } from '../ai/application/ai-draft.service.js';
+import { AiProviderError } from '../ai/domain/ai-draft-generator.port.js';
 import type { AuthUser } from '../auth/domain/auth.types.js';
 import { UserRole } from '../auth/domain/user-role.js';
 import type { I18nTranslations } from '../generated/i18n.generated.js';
@@ -39,6 +43,7 @@ export class PostService {
 		private readonly prisma: PrismaService,
 		private readonly users: UserService,
 		private readonly i18n: I18nService<I18nTranslations>,
+		private readonly aiDrafts: AiDraftService,
 	) {}
 
 	async listPublished({
@@ -246,6 +251,63 @@ export class PostService {
 			throw new ConflictException(this.i18n.t('errors.POST_NOT_DRAFT'));
 		}
 		return updated;
+	}
+
+	async generateDraftFromWork(
+		actor: AuthUser,
+		externalWorkId: string,
+	): Promise<Post> {
+		this.requireEditorRole(actor);
+		const author = await this.users.getProfile(actor);
+
+		const work = await this.prisma.database.orm.public.ExternalWork.first({
+			id: externalWorkId,
+		});
+		if (!work) {
+			throw new NotFoundException(
+				this.i18n.t('errors.NOT_FOUND', {
+					args: { entity: 'ExternalWork' },
+				}),
+			);
+		}
+		if (!work.abstract?.trim()) {
+			throw new UnprocessableEntityException(
+				this.i18n.t('errors.ACADEMIC_WORK_ABSTRACT_REQUIRED'),
+			);
+		}
+
+		let generated: { title: string; content: string };
+		try {
+			generated = await this.aiDrafts.generateDraft({
+				title: work.title,
+				authors: [...work.authors],
+				abstract: work.abstract,
+				publicationDate: work.publicationDate,
+				journal: work.journal,
+				doi: work.doi,
+				url: work.url,
+			});
+		} catch (error) {
+			if (error instanceof AiProviderError) {
+				if (error.code === 'invalid-input') {
+					throw new UnprocessableEntityException(
+						this.i18n.t('errors.ACADEMIC_WORK_ABSTRACT_REQUIRED'),
+					);
+				}
+				throw new ServiceUnavailableException(
+					this.i18n.t('errors.AI_DRAFT_GENERATION_UNAVAILABLE'),
+				);
+			}
+			throw error;
+		}
+
+		return this.prisma.database.orm.public.Post.create({
+			authorId: author.id,
+			externalWorkId: work.id,
+			title: generated.title,
+			content: generated.content,
+			status: PostStatus.DRAFT,
+		});
 	}
 
 	async submitDraft(

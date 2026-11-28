@@ -3,10 +3,13 @@ import {
 	ConflictException,
 	ForbiddenException,
 	NotFoundException,
+	ServiceUnavailableException,
+	UnprocessableEntityException,
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mockUser } from '../../test/mocks/auth.mock.js';
+import { AiProviderError } from '../ai/domain/ai-draft-generator.port.js';
 import { UserRole } from '../auth/domain/user-role.js';
 import { PostStatus } from './domain/post-status.js';
 import type { Post } from './domain/post.js';
@@ -18,14 +21,28 @@ const externalWorkId = '019abcde-f000-7000-8000-000000000003';
 const draft: Post = {
 	id: postId,
 	authorId,
+	externalWorkId: null,
 	title: 'Título original',
 	content: 'Conteúdo original',
 	status: PostStatus.DRAFT,
-	externalWorkId: null,
 	rejectionReason: null,
 	publishedAt: null,
 	createdAt: '2026-10-02T12:00:00.000Z',
 	updatedAt: '2026-10-02T12:00:00.000Z',
+};
+
+const sampleWork = {
+	id: externalWorkId,
+	sourceId: '019abcde-f000-7000-8000-000000000004',
+	doi: '10.1234/example',
+	title: 'Original research',
+	authors: ['Ada Lovelace'],
+	abstract: 'Study abstract.',
+	publicationDate: '2026-01',
+	journal: 'Science Journal',
+	url: 'https://example.com/article',
+	createdAt: '2026-10-01T12:00:00.000Z',
+	updatedAt: '2026-10-01T12:00:00.000Z',
 };
 
 describe('PostService', () => {
@@ -43,6 +60,7 @@ describe('PostService', () => {
 	let limit: ReturnType<typeof vi.fn>;
 	let all: ReturnType<typeof vi.fn>;
 	let getProfile: ReturnType<typeof vi.fn>;
+	let generateDraft: ReturnType<typeof vi.fn>;
 	let service: PostService;
 
 	beforeEach(() => {
@@ -70,6 +88,10 @@ describe('PostService', () => {
 		where = vi.fn(() => query);
 		externalWorkFirst = vi.fn();
 		getProfile = vi.fn().mockResolvedValue({ id: authorId, active: true });
+		generateDraft = vi.fn().mockResolvedValue({
+			title: 'Título gerado',
+			content: 'Conteúdo gerado',
+		});
 		service = new PostService(
 			{
 				database: {
@@ -86,6 +108,7 @@ describe('PostService', () => {
 			} as never,
 			{ getProfile } as never,
 			{ t: vi.fn((key: string) => key) } as never,
+			{ generateDraft } as never,
 		);
 	});
 
@@ -538,5 +561,90 @@ describe('PostService', () => {
 			service.updateDraft(actor, postId, {}),
 		).rejects.toBeInstanceOf(BadRequestException);
 		expect(where).not.toHaveBeenCalled();
+	});
+
+	it('generates a DRAFT post linked to the selected ExternalWork', async () => {
+		const linkedDraft = { ...draft, externalWorkId };
+		externalWorkFirst.mockResolvedValue(sampleWork);
+		create.mockResolvedValue(linkedDraft);
+
+		await expect(
+			service.generateDraftFromWork(actor, externalWorkId),
+		).resolves.toEqual(linkedDraft);
+		expect(aiCallInput()).toEqual({
+			title: sampleWork.title,
+			authors: sampleWork.authors,
+			abstract: sampleWork.abstract,
+			publicationDate: sampleWork.publicationDate,
+			journal: sampleWork.journal,
+			doi: sampleWork.doi,
+			url: sampleWork.url,
+		});
+		expect(create).toHaveBeenCalledWith({
+			authorId,
+			externalWorkId,
+			title: 'Título gerado',
+			content: 'Conteúdo gerado',
+			status: PostStatus.DRAFT,
+		});
+
+		function aiCallInput(): unknown {
+			return generateDraft.mock.calls[0]?.[0];
+		}
+	});
+
+	it('rejects regular users, missing works, and works without an abstract before calling AI', async () => {
+		await expect(
+			service.generateDraftFromWork(
+				mockUser({ roles: [UserRole.USER] }),
+				externalWorkId,
+			),
+		).rejects.toBeInstanceOf(ForbiddenException);
+		expect(externalWorkFirst).not.toHaveBeenCalled();
+
+		externalWorkFirst.mockResolvedValueOnce(null);
+		await expect(
+			service.generateDraftFromWork(actor, externalWorkId),
+		).rejects.toBeInstanceOf(NotFoundException);
+
+		externalWorkFirst.mockResolvedValueOnce({
+			...sampleWork,
+			abstract: null,
+		});
+		await expect(
+			service.generateDraftFromWork(actor, externalWorkId),
+		).rejects.toBeInstanceOf(UnprocessableEntityException);
+		expect(generateDraft).not.toHaveBeenCalled();
+	});
+
+	it('allows generating multiple DRAFT posts linked to the same ExternalWork', async () => {
+		const secondDraft = {
+			...draft,
+			id: '019abcde-f000-7000-8000-000000000099',
+			externalWorkId,
+		};
+		externalWorkFirst.mockResolvedValue(sampleWork);
+		create
+			.mockResolvedValueOnce({ ...draft, externalWorkId })
+			.mockResolvedValueOnce(secondDraft);
+
+		await expect(
+			service.generateDraftFromWork(actor, externalWorkId),
+		).resolves.toMatchObject({ id: draft.id, externalWorkId });
+		await expect(
+			service.generateDraftFromWork(actor, externalWorkId),
+		).resolves.toMatchObject({ id: secondDraft.id, externalWorkId });
+		expect(generateDraft).toHaveBeenCalledTimes(2);
+		expect(create).toHaveBeenCalledTimes(2);
+	});
+
+	it('maps AI provider failures to ServiceUnavailableException without creating a post', async () => {
+		externalWorkFirst.mockResolvedValue(sampleWork);
+		generateDraft.mockRejectedValueOnce(new AiProviderError('timeout'));
+
+		await expect(
+			service.generateDraftFromWork(actor, externalWorkId),
+		).rejects.toBeInstanceOf(ServiceUnavailableException);
+		expect(create).not.toHaveBeenCalled();
 	});
 });

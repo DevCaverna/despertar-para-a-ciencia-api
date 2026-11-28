@@ -23,5 +23,7 @@
 	"POST_SUBMISSION_CONTENT_REQUIRED": "El borrador necesita título y contenido antes del envío.",
 	"ACADEMIC_SOURCE_UNAVAILABLE": "No se pudo consultar la fuente académica. Inténtalo de nuevo.",
 	"ACADEMIC_SOURCE_PAGINATION_INVALID": "La fuente académica devolvió una paginación inválida.",
-	"ACADEMIC_WORK_DATE_RANGE_INVALID": "La fecha inicial no puede ser posterior a la fecha final."
+	"ACADEMIC_WORK_DATE_RANGE_INVALID": "La fecha inicial no puede ser posterior a la fecha final.",
+	"ACADEMIC_WORK_ABSTRACT_REQUIRED": "El trabajo académico debe tener un resumen para generar un borrador.",
+	"AI_DRAFT_GENERATION_UNAVAILABLE": "No se pudo generar el borrador asistido por IA. Inténtalo de nuevo."
 }
