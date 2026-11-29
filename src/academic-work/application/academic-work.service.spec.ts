@@ -84,7 +84,18 @@ describe('AcademicWorkService', () => {
 			perPage: 20,
 			hasNextPage: false,
 		});
-		expect(list).toHaveBeenCalledWith(1, 20);
+		expect(list).toHaveBeenCalledWith(1, 20, undefined);
+		expect(search).not.toHaveBeenCalled();
+	});
+
+	it('passes a search term to the persisted-work lookup', async () => {
+		await service.list(actor, {
+			page: 2,
+			perPage: 10,
+			search: 'Ada Lovelace',
+		});
+
+		expect(list).toHaveBeenCalledWith(2, 10, 'Ada Lovelace');
 		expect(search).not.toHaveBeenCalled();
 	});
 

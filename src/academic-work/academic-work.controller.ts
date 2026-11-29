@@ -47,7 +47,8 @@ export class AcademicWorkController {
 	})
 	@ApiOkResponse({ type: AcademicWorkPageModel })
 	@ApiBadRequestResponse({
-		description: 'Invalid pagination or unknown query parameters.',
+		description:
+			'Invalid pagination, search term, or unknown query parameters.',
 	})
 	@ApiForbiddenResponse({
 		description: 'Insufficient role or inactive profile.',

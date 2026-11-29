@@ -1,8 +1,28 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsInt, Max, Min } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+	IsInt,
+	IsOptional,
+	IsString,
+	Max,
+	MaxLength,
+	Min,
+} from 'class-validator';
 
 export class ListAcademicWorksQueryDto {
+	@ApiPropertyOptional({
+		description:
+			'Case-insensitive lookup in title, DOI, authors, or journal.',
+		maxLength: 120,
+	})
+	@IsOptional()
+	@Transform(({ value }) =>
+		typeof value === 'string' ? value.trim() : value,
+	)
+	@IsString()
+	@MaxLength(120)
+	search?: string;
+
 	@ApiPropertyOptional({
 		default: 1,
 		minimum: 1,

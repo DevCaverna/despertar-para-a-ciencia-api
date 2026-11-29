@@ -56,7 +56,7 @@ export class AcademicWorkService {
 				'Pagination offset must be a safe integer.',
 			);
 		}
-		return this.repository.list(query.page, query.perPage);
+		return this.repository.list(query.page, query.perPage, query.search);
 	}
 
 	async get(actor: AuthUser, id: string): Promise<AcademicWorkModel> {
