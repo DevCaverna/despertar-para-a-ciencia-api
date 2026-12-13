@@ -21,7 +21,7 @@ A [documentação da Crossref](https://www.crossref.org/documentation/retrieve-m
 
 ## Decisão
 
-Manter a Crossref como fonte acadêmica inicial do MVP. Consultar periódicos por ISSN e recorte de publicação, manter DOI como identificador de deduplicação e aplicar curadoria humana aos trabalhos importados. Para o fluxo de geração assistida que dependa de resumo, consultar ou selecionar somente registros com abstract; a presença de DOI e título, por si só, não qualifica um trabalho para esse fluxo.
+Manter a Crossref como fonte acadêmica inicial do MVP. Consultar periódicos por ISSN e recorte de publicação, manter DOI como identificador de deduplicação e aplicar curadoria humana aos trabalhos importados. Para o fluxo de resumo auxiliar por IA que dependa de resumo, consultar ou selecionar somente registros com abstract; a presença de DOI e título, por si só, não qualifica um trabalho para esse fluxo.
 
 A integração permanece atrás da porta acadêmica existente para permitir outra fonte se a cobertura dos periódicos escolhidos for insuficiente.
 

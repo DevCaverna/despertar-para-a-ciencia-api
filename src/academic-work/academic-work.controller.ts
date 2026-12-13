@@ -2,6 +2,8 @@ import {
 	Body,
 	Controller,
 	Get,
+	HttpCode,
+	HttpStatus,
 	Param,
 	ParseUUIDPipe,
 	Post,
@@ -16,7 +18,10 @@ import {
 	ApiOkResponse,
 	ApiOperation,
 	ApiParam,
+	ApiServiceUnavailableResponse,
 	ApiTags,
+	ApiUnauthorizedResponse,
+	ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 
 import type { AuthUser } from '../auth/domain/auth.types.js';
@@ -30,6 +35,7 @@ import { SyncAcademicWorksDto } from './dto/sync-academic-works.dto.js';
 import {
 	AcademicWorkModel,
 	AcademicWorkPageModel,
+	AcademicWorkSummaryModel,
 } from './models/academic-work.model.js';
 
 @ApiTags('Academic Works')
@@ -60,6 +66,20 @@ export class AcademicWorkController {
 		return this.academicWorks.list(actor, query);
 	}
 
+	@Post('sync')
+	@Roles(UserRole.ADMIN)
+	@ApiOperation({ summary: 'Import academic works from a journal' })
+	@ApiCreatedResponse({
+		description: 'Import counts and optional continuation cursor',
+		type: SyncAcademicWorksResponseDto,
+	})
+	sync(
+		@Actor() actor: AuthUser,
+		@Body() body: SyncAcademicWorksDto,
+	): Promise<SyncAcademicWorksResponseDto> {
+		return this.academicWorks.sync(actor, body);
+	}
+
 	@Get(':id')
 	@Roles(UserRole.COLLABORATOR, UserRole.ADMIN)
 	@ApiOperation({ summary: 'Read an imported academic work' })
@@ -81,17 +101,35 @@ export class AcademicWorkController {
 		return this.academicWorks.get(actor, id);
 	}
 
-	@Post('sync')
-	@Roles(UserRole.ADMIN)
-	@ApiOperation({ summary: 'Import academic works from a journal' })
-	@ApiCreatedResponse({
-		description: 'Import counts and optional continuation cursor',
-		type: SyncAcademicWorksResponseDto,
+	@Post(':id/summary')
+	@Roles(UserRole.COLLABORATOR, UserRole.ADMIN)
+	@HttpCode(HttpStatus.OK)
+	@ApiOperation({
+		summary:
+			'Generate an auxiliary AI summary for an imported academic work',
 	})
-	sync(
+	@ApiParam({
+		name: 'id',
+		description: 'ExternalWork UUIDv7',
+		schema: { type: 'string', format: 'uuid' },
+	})
+	@ApiOkResponse({ type: AcademicWorkSummaryModel })
+	@ApiBadRequestResponse({ description: 'Invalid ExternalWork UUIDv7.' })
+	@ApiUnauthorizedResponse({ description: 'Missing or invalid token.' })
+	@ApiForbiddenResponse({
+		description: 'Insufficient role or inactive profile.',
+	})
+	@ApiNotFoundResponse({ description: 'Academic work not found.' })
+	@ApiUnprocessableEntityResponse({
+		description: 'Academic work has no abstract for summary generation.',
+	})
+	@ApiServiceUnavailableResponse({
+		description: 'AI summary generation provider unavailable.',
+	})
+	generateSummary(
 		@Actor() actor: AuthUser,
-		@Body() body: SyncAcademicWorksDto,
-	): Promise<SyncAcademicWorksResponseDto> {
-		return this.academicWorks.sync(actor, body);
+		@Param('id', new ParseUUIDPipe({ version: '7' })) id: string,
+	): Promise<AcademicWorkSummaryModel> {
+		return this.academicWorks.generateSummary(actor, id);
 	}
 }

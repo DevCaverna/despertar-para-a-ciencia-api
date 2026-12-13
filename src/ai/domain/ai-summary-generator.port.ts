@@ -1,6 +1,6 @@
-export const AI_DRAFT_GENERATOR_PORT = Symbol('AiDraftGeneratorPort');
+export const AI_SUMMARY_GENERATOR_PORT = Symbol('AiSummaryGeneratorPort');
 
-export interface GenerateDraftInput {
+export interface GenerateSummaryInput {
 	title: string;
 	authors: string[];
 	abstract: string;
@@ -10,9 +10,9 @@ export interface GenerateDraftInput {
 	url?: string | null;
 }
 
-export interface GeneratedDraft {
-	title: string;
-	content: string;
+export interface GeneratedSummary {
+	summary: string;
+	keyPoints: string[];
 }
 
 export type AiProviderErrorCode =
@@ -23,7 +23,7 @@ export type AiProviderErrorCode =
 	| 'unavailable';
 
 /**
- * Typed domain error emitted by AI draft generation adapters.
+ * Typed domain error emitted by AI summary generation adapters.
  */
 export class AiProviderError extends Error {
 	constructor(public readonly code: AiProviderErrorCode) {
@@ -32,6 +32,6 @@ export class AiProviderError extends Error {
 	}
 }
 
-export interface AiDraftGeneratorPort {
-	generateDraft(input: GenerateDraftInput): Promise<GeneratedDraft>;
+export interface AiSummaryGeneratorPort {
+	generateSummary(input: GenerateSummaryInput): Promise<GeneratedSummary>;
 }

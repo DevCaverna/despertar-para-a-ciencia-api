@@ -12,9 +12,9 @@ import {
 	type AcademicWorkSourcePort,
 } from '../src/academic-work/application/academic-work-source.port.js';
 import {
-	AI_DRAFT_GENERATOR_PORT,
-	type AiDraftGeneratorPort,
-} from '../src/ai/domain/ai-draft-generator.port.js';
+	AI_SUMMARY_GENERATOR_PORT,
+	type AiSummaryGeneratorPort,
+} from '../src/ai/domain/ai-summary-generator.port.js';
 import { AppModule } from '../src/app.module.js';
 import { AUTH_PORT } from '../src/auth/domain/auth.port.js';
 import type { AuthUser } from '../src/auth/domain/auth.types.js';
@@ -51,11 +51,12 @@ describe('MVP main editorial flows (e2e)', () => {
 			],
 		});
 
-	const generateDraft = vi
-		.fn<AiDraftGeneratorPort['generateDraft']>()
+	const generateSummary = vi
+		.fn<AiSummaryGeneratorPort['generateSummary']>()
 		.mockResolvedValue({
-			title: 'Rascunho IA sobre fotossíntese quântica',
-			content: 'Texto inicial gerado a partir do resumo científico.',
+			summary:
+				'Resumo auxiliar gerado pela IA apenas para apoio à leitura do trabalho.',
+			keyPoints: ['Evidência experimental de coerência quântica'],
 		});
 
 	beforeAll(async () => {
@@ -100,8 +101,8 @@ describe('MVP main editorial flows (e2e)', () => {
 			})
 			.overrideProvider(ACADEMIC_WORK_SOURCE_PORT)
 			.useValue({ search: sourceSearch })
-			.overrideProvider(AI_DRAFT_GENERATOR_PORT)
-			.useValue({ generateDraft })
+			.overrideProvider(AI_SUMMARY_GENERATOR_PORT)
+			.useValue({ generateSummary })
 			.compile();
 
 		app = module.createNestApplication<NestExpressApplication>();
@@ -236,7 +237,7 @@ describe('MVP main editorial flows (e2e)', () => {
 		});
 	});
 
-	it('completes Flow 2: admin syncs work, collaborator generates AI draft, edits, submits, admin reviews & publishes, and public reads with academicSource', async () => {
+	it('completes Flow 2: admin syncs work, collaborator reads AI auxiliary summary without creating a post, writes own draft, submits, admin reviews & publishes, and public reads with academicSource', async () => {
 		const server = app!.getHttpServer();
 
 		const synced = await request(server)
@@ -278,27 +279,52 @@ describe('MVP main editorial flows (e2e)', () => {
 				'Experimental evidence of long-lived coherence in photosynthetic complexes.',
 		});
 
-		const generated = await request(server)
-			.post('/posts/from-academic-work')
+		const summaryResponse = await request(server)
+			.post(`/academic-works/${externalWorkId}/summary`)
 			.set('Authorization', 'Bearer collaborator')
-			.send({ externalWorkId })
+			.expect(200);
+
+		expect(summaryResponse.body).toEqual({
+			externalWorkId,
+			summary:
+				'Resumo auxiliar gerado pela IA apenas para apoio à leitura do trabalho.',
+			keyPoints: ['Evidência experimental de coerência quântica'],
+		});
+
+		const { rows: postsAfterSummary } = await pool.query<{
+			count: string;
+		}>(
+			'SELECT count(*)::text AS count FROM public.post WHERE "externalWorkId" = $1',
+			[externalWorkId],
+		);
+		expect(postsAfterSummary[0].count).toBe('0');
+
+		const createdDraft = await request(server)
+			.post('/posts')
+			.set('Authorization', 'Bearer collaborator')
+			.send({
+				title: 'Como a física quântica ajuda as plantas',
+				content:
+					'Texto autoral escrito pelo colaborador após consultar o trabalho.',
+				externalWorkId,
+			})
 			.expect(201);
 
-		expect(generated.body).toMatchObject({
+		expect(createdDraft.body).toMatchObject({
 			authorId: collaboratorId,
 			externalWorkId,
-			title: 'Rascunho IA sobre fotossíntese quântica',
-			content: 'Texto inicial gerado a partir do resumo científico.',
+			title: 'Como a física quântica ajuda as plantas',
+			content:
+				'Texto autoral escrito pelo colaborador após consultar o trabalho.',
 			status: 'DRAFT',
 		});
 
-		const aiPostId = (generated.body as { id: string }).id;
+		const aiPostId = (createdDraft.body as { id: string }).id;
 
 		const updated = await request(server)
 			.patch(`/posts/${aiPostId}`)
 			.set('Authorization', 'Bearer collaborator')
 			.send({
-				title: 'Como a física quântica ajuda as plantas',
 				content: 'Texto revisado e enriquecido pelo colaborador.',
 			})
 			.expect(200);

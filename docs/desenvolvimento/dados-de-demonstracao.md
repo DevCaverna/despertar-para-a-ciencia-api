@@ -18,7 +18,7 @@ Execuções repetidas ignoram registros já existentes (verificando `email`, `is
 ## Dados criados
 
 - **Usuários (`User`):** três perfis fictícios em `@example.com` representando leitor (`USER`), colaborador (`COLLABORATOR`) e administrador (`ADMIN`).
-- **Fontes e trabalhos (`AcademicSource` e `ExternalWork`):** duas fontes por ISSN e três trabalhos acadêmicos, incluindo exemplos com resumo (elegíveis para geração assistida) e um exemplo sem resumo.
+- **Fontes e trabalhos (`AcademicSource` e `ExternalWork`):** duas fontes por ISSN e três trabalhos acadêmicos, incluindo exemplos com resumo (elegíveis para resumo auxiliar com IA) e um exemplo sem resumo.
 - **Publicações (`Post`):** cinco registros cobrindo todos os estados editoriais (`PUBLISHED`, `PENDING_REVIEW`, `DRAFT` e `REJECTED`).
 
 ## Reconciliação opcional no Firebase Auth Emulator

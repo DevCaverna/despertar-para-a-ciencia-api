@@ -8,8 +8,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) e o pro
 
 ### Added
 
-- Adicionado endpoint autenticado `POST /posts/from-academic-work` para gerar um `Post` em `DRAFT` a partir de um `ExternalWork` com resumo.
-- Adicionada integração com o provider Google Gemini atrás de porta de geração de rascunhos, com validação de configuração, timeout e checagem de resposta estruturada.
+- Adicionado endpoint autenticado `POST /academic-works/:id/summary` para gerar um resumo auxiliar com IA (resumo explicativo e pontos-chave) a partir de um `ExternalWork` com resumo, exclusivamente para apoio à leitura sem criar ou preencher um `Post`.
+- Adicionada integração com o provider Google Gemini atrás da porta de geração de resumos auxiliares (`AiSummaryGeneratorPort`), com validação de configuração, timeout e checagem de resposta estruturada.
 - Adicionado vínculo opcional entre posts derivados e trabalhos acadêmicos, com metadados da fonte no detalhe público.
 - Adicionada consulta autenticada e paginada de trabalhos acadêmicos importados, com detalhe e metadados da fonte para curadoria.
 - A revisão editorial exibe os metadados, o resumo e os links do trabalho acadêmico associado ao post.
