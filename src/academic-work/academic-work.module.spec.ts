@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 
+import { AI_SUMMARY_GENERATOR_PORT } from '../ai/domain/ai-summary-generator.port.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AcademicWorkModule } from './academic-work.module.js';
 import { ACADEMIC_WORK_SOURCE_PORT } from './application/academic-work-source.port.js';
@@ -13,6 +14,8 @@ describe('AcademicWorkModule', () => {
 			imports: [AcademicWorkModule],
 		})
 			.overrideProvider(PrismaService)
+			.useValue({})
+			.overrideProvider(AI_SUMMARY_GENERATOR_PORT)
 			.useValue({})
 			.overrideProvider(AcademicWorkService)
 			.useValue({})

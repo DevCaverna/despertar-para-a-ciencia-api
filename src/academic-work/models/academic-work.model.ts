@@ -58,3 +58,14 @@ export class AcademicWorkPageModel {
 	@ApiProperty()
 	hasNextPage!: boolean;
 }
+
+export class AcademicWorkSummaryModel {
+	@ApiProperty({ format: 'uuid' })
+	externalWorkId!: string;
+
+	@ApiProperty()
+	summary!: string;
+
+	@ApiProperty({ type: [String] })
+	keyPoints!: string[];
+}

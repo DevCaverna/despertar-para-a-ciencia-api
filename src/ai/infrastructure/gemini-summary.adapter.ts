@@ -3,15 +3,15 @@ import { Injectable } from '@nestjs/common';
 import type { GeminiConfig } from '../../config/config.types.js';
 import {
 	AiProviderError,
-	type AiDraftGeneratorPort,
-	type GenerateDraftInput,
-	type GeneratedDraft,
-} from '../domain/ai-draft-generator.port.js';
+	type AiSummaryGeneratorPort,
+	type GenerateSummaryInput,
+	type GeneratedSummary,
+} from '../domain/ai-summary-generator.port.js';
 import {
-	buildDraftUserPrompt,
-	DRAFT_SYSTEM_INSTRUCTION,
-	parseGeneratedDraft,
-} from '../domain/draft-prompt.js';
+	buildSummaryUserPrompt,
+	parseGeneratedSummary,
+	SUMMARY_SYSTEM_INSTRUCTION,
+} from '../domain/summary-prompt.js';
 
 const GEMINI_API_BASE =
 	'https://generativelanguage.googleapis.com/v1beta/models';
@@ -57,13 +57,15 @@ function isTimeoutError(error: unknown): boolean {
 }
 
 /**
- * Google Gemini REST adapter implementing {@link AiDraftGeneratorPort}.
+ * Google Gemini REST adapter implementing {@link AiSummaryGeneratorPort}.
  */
 @Injectable()
-export class GeminiDraftAdapter implements AiDraftGeneratorPort {
+export class GeminiSummaryAdapter implements AiSummaryGeneratorPort {
 	constructor(private readonly config: GeminiConfig) {}
 
-	async generateDraft(input: GenerateDraftInput): Promise<GeneratedDraft> {
+	async generateSummary(
+		input: GenerateSummaryInput,
+	): Promise<GeneratedSummary> {
 		const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(this.config.model)}:generateContent`;
 		let response: Response;
 
@@ -76,12 +78,12 @@ export class GeminiDraftAdapter implements AiDraftGeneratorPort {
 				},
 				body: JSON.stringify({
 					systemInstruction: {
-						parts: [{ text: DRAFT_SYSTEM_INSTRUCTION }],
+						parts: [{ text: SUMMARY_SYSTEM_INSTRUCTION }],
 					},
 					contents: [
 						{
 							role: 'user',
-							parts: [{ text: buildDraftUserPrompt(input) }],
+							parts: [{ text: buildSummaryUserPrompt(input) }],
 						},
 					],
 					generationConfig: {
@@ -90,10 +92,13 @@ export class GeminiDraftAdapter implements AiDraftGeneratorPort {
 						responseSchema: {
 							type: 'OBJECT',
 							properties: {
-								title: { type: 'STRING' },
-								content: { type: 'STRING' },
+								summary: { type: 'STRING' },
+								keyPoints: {
+									type: 'ARRAY',
+									items: { type: 'STRING' },
+								},
 							},
-							required: ['title', 'content'],
+							required: ['summary', 'keyPoints'],
 						},
 					},
 				}),
@@ -148,6 +153,6 @@ export class GeminiDraftAdapter implements AiDraftGeneratorPort {
 			throw new AiProviderError('invalid-response');
 		}
 
-		return parseGeneratedDraft(text);
+		return parseGeneratedSummary(text);
 	}
 }

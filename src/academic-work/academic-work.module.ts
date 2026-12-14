@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AiModule } from '../ai/ai.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { AcademicWorkController } from './academic-work.controller.js';
 import { ACADEMIC_WORK_SOURCE_PORT } from './application/academic-work-source.port.js';
@@ -8,7 +9,7 @@ import { AcademicWorkRepository } from './infrastructure/academic-work.repositor
 import { CrossrefAcademicWorkAdapter } from './infrastructure/crossref-academic-work.adapter.js';
 
 @Module({
-	imports: [PrismaModule],
+	imports: [PrismaModule, AiModule],
 	controllers: [AcademicWorkController],
 	providers: [
 		AcademicWorkService,

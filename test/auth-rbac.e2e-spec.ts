@@ -131,8 +131,7 @@ describe('Authentication and RBAC matrix (e2e)', () => {
 				.expect(401),
 			request(server).get('/posts/drafts').expect(401),
 			request(server)
-				.post('/posts/from-academic-work')
-				.send({ externalWorkId: DUMMY_UUIDV7 })
+				.post(`/academic-works/${DUMMY_UUIDV7}/summary`)
 				.expect(401),
 			request(server).get('/posts/review-queue').expect(401),
 			request(server)
@@ -223,9 +222,8 @@ describe('Authentication and RBAC matrix (e2e)', () => {
 				.set('Authorization', auth)
 				.expect(403),
 			request(server)
-				.post('/posts/from-academic-work')
+				.post(`/academic-works/${DUMMY_UUIDV7}/summary`)
 				.set('Authorization', auth)
-				.send({ externalWorkId: DUMMY_UUIDV7 })
 				.expect(403),
 			request(server)
 				.get('/posts/review-queue')

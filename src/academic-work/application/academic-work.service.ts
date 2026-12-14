@@ -5,9 +5,12 @@ import {
 	Injectable,
 	NotFoundException,
 	ServiceUnavailableException,
+	UnprocessableEntityException,
 } from '@nestjs/common';
 import { I18nService } from 'nestjs-i18n';
 
+import { AiSummaryService } from '../../ai/application/ai-summary.service.js';
+import { AiProviderError } from '../../ai/domain/ai-summary-generator.port.js';
 import type { AuthUser } from '../../auth/domain/auth.types.js';
 import type { I18nTranslations } from '../../generated/i18n.generated.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -17,6 +20,7 @@ import { AcademicWorkRepository } from '../infrastructure/academic-work.reposito
 import type {
 	AcademicWorkModel,
 	AcademicWorkPageModel,
+	AcademicWorkSummaryModel,
 } from '../models/academic-work.model.js';
 import {
 	ACADEMIC_WORK_SOURCE_PORT,
@@ -43,6 +47,7 @@ export class AcademicWorkService {
 		private readonly source: AcademicWorkSourcePort,
 		private readonly i18n: I18nService<I18nTranslations>,
 		private readonly repository: AcademicWorkRepository,
+		private readonly aiSummaries: AiSummaryService,
 	) {}
 
 	async list(
@@ -70,6 +75,48 @@ export class AcademicWorkService {
 			);
 		}
 		return work;
+	}
+
+	async generateSummary(
+		actor: AuthUser,
+		id: string,
+	): Promise<AcademicWorkSummaryModel> {
+		const work = await this.get(actor, id);
+		if (!work.abstract?.trim()) {
+			throw new UnprocessableEntityException(
+				this.i18n.t('errors.ACADEMIC_WORK_ABSTRACT_REQUIRED'),
+			);
+		}
+
+		try {
+			const generated = await this.aiSummaries.generateSummary({
+				title: work.title,
+				authors: [...work.authors],
+				abstract: work.abstract,
+				publicationDate: work.publicationDate,
+				journal: work.journal,
+				doi: work.doi,
+				url: work.url,
+			});
+
+			return {
+				externalWorkId: work.id,
+				summary: generated.summary,
+				keyPoints: generated.keyPoints,
+			};
+		} catch (error) {
+			if (error instanceof AiProviderError) {
+				if (error.code === 'invalid-input') {
+					throw new UnprocessableEntityException(
+						this.i18n.t('errors.ACADEMIC_WORK_ABSTRACT_REQUIRED'),
+					);
+				}
+				throw new ServiceUnavailableException(
+					this.i18n.t('errors.AI_SUMMARY_GENERATION_UNAVAILABLE'),
+				);
+			}
+			throw error;
+		}
 	}
 
 	async sync(

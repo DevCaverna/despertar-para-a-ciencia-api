@@ -1,5 +1,13 @@
+import {
+	ForbiddenException,
+	NotFoundException,
+	ServiceUnavailableException,
+	UnprocessableEntityException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AiSummaryService } from '../../ai/application/ai-summary.service.js';
+import { AiProviderError } from '../../ai/domain/ai-summary-generator.port.js';
 import { UserRole } from '../../auth/domain/user-role.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AcademicWorkRepository } from '../infrastructure/academic-work.repository.js';
@@ -35,6 +43,7 @@ describe('AcademicWorkService', () => {
 	let importWorks: ReturnType<typeof vi.fn>;
 	let list: ReturnType<typeof vi.fn>;
 	let get: ReturnType<typeof vi.fn>;
+	let generateSummary: ReturnType<typeof vi.fn>;
 
 	beforeEach(() => {
 		search = vi.fn().mockResolvedValue({ items: [] });
@@ -47,6 +56,10 @@ describe('AcademicWorkService', () => {
 			hasNextPage: false,
 		});
 		get = vi.fn().mockResolvedValue(null);
+		generateSummary = vi.fn().mockResolvedValue({
+			summary: 'Resumo auxiliar explicativo.',
+			keyPoints: ['Ponto 1', 'Ponto 2'],
+		});
 		const prisma = {
 			database: {
 				orm: {
@@ -62,6 +75,10 @@ describe('AcademicWorkService', () => {
 				'Invalid source pagination',
 			'errors.ACADEMIC_WORK_DATE_RANGE_INVALID':
 				'The start date must not be after the end date.',
+			'errors.ACADEMIC_WORK_ABSTRACT_REQUIRED':
+				'Abstract required for summary',
+			'errors.AI_SUMMARY_GENERATION_UNAVAILABLE':
+				'AI summary unavailable',
 		};
 		service = new AcademicWorkService(
 			prisma,
@@ -72,6 +89,7 @@ describe('AcademicWorkService', () => {
 				t: (key: string) => messages[key] ?? key,
 			} as never,
 			{ importWorks, list, get } as unknown as AcademicWorkRepository,
+			{ generateSummary } as unknown as AiSummaryService,
 		);
 	});
 
@@ -196,5 +214,94 @@ describe('AcademicWorkService', () => {
 			'Academic source unavailable',
 		);
 		expect(importWorks).not.toHaveBeenCalled();
+	});
+
+	it('generates an auxiliary AI summary for a work with an abstract', async () => {
+		const work = {
+			id: actor.id,
+			doi: '10.1234/example',
+			title: 'Original research',
+			authors: ['Ada Lovelace'],
+			abstract: 'Detailed scientific abstract.',
+			publicationDate: '2026-01',
+			journal: 'Science Journal',
+			url: 'https://example.com/article',
+			source: {
+				id: '019a6776-f403-7c59-b203-cff389227a5f',
+				name: 'Science Journal',
+				issn: '1234567X',
+			},
+		};
+		get.mockResolvedValueOnce(work);
+
+		await expect(service.generateSummary(actor, actor.id)).resolves.toEqual(
+			{
+				externalWorkId: work.id,
+				summary: 'Resumo auxiliar explicativo.',
+				keyPoints: ['Ponto 1', 'Ponto 2'],
+			},
+		);
+		expect(generateSummary).toHaveBeenCalledWith({
+			title: work.title,
+			authors: work.authors,
+			abstract: work.abstract,
+			publicationDate: work.publicationDate,
+			journal: work.journal,
+			doi: work.doi,
+			url: work.url,
+		});
+	});
+
+	it('rejects missing works, missing abstracts, and inactive profiles before calling AI', async () => {
+		get.mockResolvedValueOnce(null);
+		await expect(
+			service.generateSummary(actor, actor.id),
+		).rejects.toBeInstanceOf(NotFoundException);
+
+		get.mockResolvedValueOnce({
+			id: actor.id,
+			doi: '10.1234/no-abstract',
+			title: 'No abstract',
+			authors: [],
+			abstract: '   ',
+			publicationDate: null,
+			journal: null,
+			url: null,
+		});
+		await expect(
+			service.generateSummary(actor, actor.id),
+		).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+		userFirst.mockResolvedValueOnce(undefined);
+		await expect(
+			service.generateSummary(actor, actor.id),
+		).rejects.toBeInstanceOf(ForbiddenException);
+		expect(generateSummary).not.toHaveBeenCalled();
+	});
+
+	it('maps AI provider errors cleanly when generating auxiliary summaries', async () => {
+		const work = {
+			id: actor.id,
+			doi: '10.1234/example',
+			title: 'Original research',
+			authors: ['Ada Lovelace'],
+			abstract: 'Detailed scientific abstract.',
+			publicationDate: null,
+			journal: null,
+			url: null,
+		};
+		get.mockResolvedValue(work);
+
+		generateSummary.mockRejectedValueOnce(
+			new AiProviderError('invalid-input'),
+		);
+		await expect(
+			service.generateSummary(actor, actor.id),
+		).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+		generateSummary.mockRejectedValueOnce(new AiProviderError('timeout'));
+		await expect(
+			service.generateSummary(actor, actor.id),
+		).rejects.toBeInstanceOf(ServiceUnavailableException);
 	});
 });

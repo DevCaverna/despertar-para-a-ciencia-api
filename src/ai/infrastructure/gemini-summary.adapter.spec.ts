@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
 	AiProviderError,
-	type GenerateDraftInput,
-} from '../domain/ai-draft-generator.port.js';
-import { GeminiDraftAdapter } from './gemini-draft.adapter.js';
+	type GenerateSummaryInput,
+} from '../domain/ai-summary-generator.port.js';
+import { GeminiSummaryAdapter } from './gemini-summary.adapter.js';
 
-const sampleInput: GenerateDraftInput = {
+const sampleInput: GenerateSummaryInput = {
 	title: 'Quantum Dots in Solar Cells',
 	authors: ['Ada Lovelace', 'Grace Hopper'],
 	abstract: 'This study evaluates efficiency gains using quantum dots.',
@@ -16,13 +16,13 @@ const sampleInput: GenerateDraftInput = {
 	url: 'https://example.com/article',
 };
 
-const adapter = new GeminiDraftAdapter({
+const adapter = new GeminiSummaryAdapter({
 	apiKey: 'secret-gemini-key',
 	model: 'gemini-2.5-flash',
 	timeoutMs: 15_000,
 });
 
-describe('GeminiDraftAdapter', () => {
+describe('GeminiSummaryAdapter', () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
 	});
@@ -41,10 +41,10 @@ describe('GeminiDraftAdapter', () => {
 										text: 'Internal reasoning should be ignored.',
 									},
 									{
-										text: '{"title":"  Pontos quânticos em células solares  ",',
+										text: '{"summary":"  Resumo auxiliar sobre pontos quânticos em células solares.  ",',
 									},
 									{
-										text: '"content":"  Rascunho baseado exclusivamente no resumo fornecido.  "}',
+										text: '"keyPoints":["  Avalia ganhos de eficiência  ","  Baseado no resumo fornecido  "]}',
 									},
 								],
 							},
@@ -56,9 +56,13 @@ describe('GeminiDraftAdapter', () => {
 		);
 		vi.stubGlobal('fetch', fetchMock);
 
-		await expect(adapter.generateDraft(sampleInput)).resolves.toEqual({
-			title: 'Pontos quânticos em células solares',
-			content: 'Rascunho baseado exclusivamente no resumo fornecido.',
+		await expect(adapter.generateSummary(sampleInput)).resolves.toEqual({
+			summary:
+				'Resumo auxiliar sobre pontos quânticos em células solares.',
+			keyPoints: [
+				'Avalia ganhos de eficiência',
+				'Baseado no resumo fornecido',
+			],
 		});
 
 		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -93,11 +97,15 @@ describe('GeminiDraftAdapter', () => {
 				),
 		);
 
-		await expect(adapter.generateDraft(sampleInput)).rejects.toMatchObject({
+		await expect(
+			adapter.generateSummary(sampleInput),
+		).rejects.toMatchObject({
 			name: 'AiProviderError',
 			code: 'timeout',
 		});
-		await expect(adapter.generateDraft(sampleInput)).rejects.toMatchObject({
+		await expect(
+			adapter.generateSummary(sampleInput),
+		).rejects.toMatchObject({
 			name: 'AiProviderError',
 			code: 'timeout',
 		});
@@ -116,10 +124,10 @@ describe('GeminiDraftAdapter', () => {
 				),
 		);
 
-		await expect(adapter.generateDraft(sampleInput)).rejects.toEqual(
+		await expect(adapter.generateSummary(sampleInput)).rejects.toEqual(
 			new AiProviderError('configuration'),
 		);
-		await expect(adapter.generateDraft(sampleInput)).rejects.toEqual(
+		await expect(adapter.generateSummary(sampleInput)).rejects.toEqual(
 			new AiProviderError('configuration'),
 		);
 	});
@@ -138,13 +146,13 @@ describe('GeminiDraftAdapter', () => {
 				.mockRejectedValueOnce(new Error('ECONNRESET')),
 		);
 
-		await expect(adapter.generateDraft(sampleInput)).rejects.toEqual(
+		await expect(adapter.generateSummary(sampleInput)).rejects.toEqual(
 			new AiProviderError('unavailable'),
 		);
-		await expect(adapter.generateDraft(sampleInput)).rejects.toEqual(
+		await expect(adapter.generateSummary(sampleInput)).rejects.toEqual(
 			new AiProviderError('unavailable'),
 		);
-		await expect(adapter.generateDraft(sampleInput)).rejects.toEqual(
+		await expect(adapter.generateSummary(sampleInput)).rejects.toEqual(
 			new AiProviderError('unavailable'),
 		);
 	});
@@ -169,8 +177,8 @@ describe('GeminiDraftAdapter', () => {
 										parts: [
 											{
 												text: JSON.stringify({
-													title: 'Cortado',
-													content: 'Texto incompleto',
+													summary: 'Cortado',
+													keyPoints: ['Incompleto'],
 												}),
 											},
 										],
@@ -203,7 +211,7 @@ describe('GeminiDraftAdapter', () => {
 										parts: [
 											{
 												text: JSON.stringify({
-													title: 'Só título',
+													summary: 'Só resumo',
 												}),
 											},
 										],
@@ -216,16 +224,16 @@ describe('GeminiDraftAdapter', () => {
 				),
 		);
 
-		await expect(adapter.generateDraft(sampleInput)).rejects.toEqual(
+		await expect(adapter.generateSummary(sampleInput)).rejects.toEqual(
 			new AiProviderError('invalid-response'),
 		);
-		await expect(adapter.generateDraft(sampleInput)).rejects.toEqual(
+		await expect(adapter.generateSummary(sampleInput)).rejects.toEqual(
 			new AiProviderError('invalid-response'),
 		);
-		await expect(adapter.generateDraft(sampleInput)).rejects.toEqual(
+		await expect(adapter.generateSummary(sampleInput)).rejects.toEqual(
 			new AiProviderError('invalid-response'),
 		);
-		await expect(adapter.generateDraft(sampleInput)).rejects.toEqual(
+		await expect(adapter.generateSummary(sampleInput)).rejects.toEqual(
 			new AiProviderError('invalid-response'),
 		);
 	});
